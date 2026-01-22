@@ -1,7 +1,20 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import gsap from "gsap";
+import { 
+  Cpu, 
+  HardDrive, 
+  Smartphone, 
+  Camera, 
+  Zap, 
+  ScanLine,
+  Activity,
+  ChevronLeft
+} from "lucide-react";
+import "./styles.css"; // Ensure this matches your CSS filename
 
 const SmartPhoneAnalyzer = () => {
+  // --- State Management ---
   const [specs, setSpecs] = useState({
     ram: 8000,
     storage: 128,
@@ -13,127 +26,187 @@ const SmartPhoneAnalyzer = () => {
     processor_tier: 2,
     has_5g: 1,
     has_amoled: 1,
-    // has_high_refresh: 1,  <-- REMOVED (Redundant)
     brand_tier: 2
   });
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("specs");
+  
+  // --- Refs for GSAP ---
+  const containerRef = useRef(null);
+  const priceTextRef = useRef(null);
+  const overlayRef = useRef(null);
+  const resultRef = useRef(null);
 
+  // --- Initial Entrance Animation ---
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from(".header-content", {
+        y: -50,
+        opacity: 0,
+        duration: 1,
+        ease: "power3.out"
+      });
+      
+      gsap.from(".tab-nav", {
+        y: 20,
+        opacity: 0,
+        duration: 0.8,
+        delay: 0.3,
+        ease: "power2.out"
+      });
+
+      // Animate spec sections staggering in
+      gsap.from(".spec-section", {
+        y: 50,
+        opacity: 0,
+        duration: 0.8,
+        stagger: 0.1,
+        delay: 0.5,
+        ease: "back.out(1.7)"
+      });
+    }, containerRef);
+
+    return () => ctx.revert();
+  }, []);
+
+  // --- Price Counter Animation ---
+  useEffect(() => {
+    if (activeTab === "result" && result && priceTextRef.current) {
+      // Create a proxy object to animate the number value
+      const proxy = { val: 0 }; 
+      gsap.to(proxy, {
+        val: result.estimated_price,
+        duration: 2,
+        ease: "power4.out",
+        onUpdate: () => {
+          if (priceTextRef.current) {
+            priceTextRef.current.innerText = "₹" + Math.floor(proxy.val).toLocaleString();
+          }
+        }
+      });
+
+      gsap.from(".result-details", {
+        opacity: 0,
+        y: 30,
+        duration: 1,
+        delay: 0.5
+      });
+    }
+  }, [activeTab, result]);
+
+  // --- Functions ---
   const updateSpec = (key, value) => {
     setSpecs(prev => ({ ...prev, [key]: Number(value) }));
   };
 
   const analyzePhone = async () => {
     setLoading(true);
-    setResult(null); // Clear previous result
+    setResult(null);
+
+    // GSAP Loading Animation
+    gsap.to(overlayRef.current, { display: "flex", opacity: 1, duration: 0.3 });
+
     try {
-      const response = await axios.post("http://localhost:8000/analyze", specs);
+      // Simulate slight delay for dramatic effect if local backend is too fast
+      const [response] = await Promise.all([
+        axios.post("http://localhost:8000/analyze", specs),
+        new Promise(resolve => setTimeout(resolve, 1500)) // Minimum 1.5s loading
+      ]);
+      
       setResult(response.data);
-      setActiveTab("result");
+      
+      // Fade out overlay then switch tab
+      gsap.to(overlayRef.current, { 
+        opacity: 0, 
+        duration: 0.3, 
+        onComplete: () => {
+          gsap.set(overlayRef.current, { display: "none" });
+          setActiveTab("result");
+        }
+      });
+      
     } catch (error) {
       console.error("Analysis failed:", error);
       alert("Analysis failed. Please check if backend is running.");
+      gsap.to(overlayRef.current, { display: "none", opacity: 0 });
     }
     setLoading(false);
   };
 
-  const PriceCard = ({ price, range, category, confidence }) => (
-    <div className={`price-card ${category.toLowerCase()}`}>
-      <div className="price-main">₹{price.toLocaleString()}</div>
-      <div className="price-range">{range}</div>
-      <div className="price-category">{category}</div>
-      <div className="confidence-badge">{confidence}% Confidence (Model Base)</div>
-    </div>
-  );
-
-  const SpecificationSection = ({ title, children }) => (
-    <div className="spec-section">
-      <h3>{title}</h3>
-      {children}
-    </div>
-  );
-
-  // ... (specOptions object remains exactly the same) ...
+  // --- Data Options ---
   const specOptions = {
     ram: [
-      { value: 4000, label: "4GB", desc: "Basic multitasking" },
-      { value: 6000, label: "6GB", desc: "Smooth performance" },
-      { value: 8000, label: "8GB", desc: "Great for gaming" },
-      { value: 12000, label: "12GB", desc: "Power user" },
-      { value: 16000, label: "16GB", desc: "Flagship level" }
+      { value: 4000, label: "4GB" }, { value: 6000, label: "6GB" },
+      { value: 8000, label: "8GB" }, { value: 12000, label: "12GB" },
+      { value: 16000, label: "16GB" }
     ],
     storage: [
-      { value: 64, label: "64GB", desc: "Essential storage" },
-      { value: 128, label: "128GB", desc: "Comfortable space" },
-      { value: 256, label: "256GB", desc: "Plenty of space" },
-      { value: 512, label: "512GB", desc: "Content creator" }
+      { value: 64, label: "64GB" }, { value: 128, label: "128GB" },
+      { value: 256, label: "256GB" }, { value: 512, label: "512GB" }
     ],
     battery: [
-      { value: 4000, label: "4000mAh", desc: "All day usage" },
-      { value: 5000, label: "5000mAh", desc: "Heavy usage" },
-      { value: 6000, label: "6000mAh", desc: "Power battery" }
+      { value: 4000, label: "4000mAh" }, { value: 5000, label: "5000mAh" },
+      { value: 6000, label: "6000mAh" }
     ],
     main_camera: [
-      { value: 12, label: "12MP", desc: "Good quality" },
-      { value: 32, label: "32MP", desc: "Great photos" },
-      { value: 50, label: "50MP", desc: "Pro level" },
-      { value: 108, label: "108MP", desc: "Photography flagship" }
+      { value: 12, label: "12MP" }, { value: 32, label: "32MP" },
+      { value: 50, label: "50MP" }, { value: 108, label: "108MP" }
     ],
     front_camera: [
-      { value: 8, label: "8MP", desc: "Basic selfies" },
-      { value: 16, label: "16MP", desc: "Good selfies" },
-      { value: 32, label: "32MP", desc: "Great selfies" }
+      { value: 8, label: "8MP" }, { value: 16, label: "16MP" },
+      { value: 32, label: "32MP" }
     ],
     display_size: [
-      { value: 6.1, label: "6.1″", desc: "Compact" },
-      { value: 6.5, label: "6.5″", desc: "Standard" },
-      { value: 6.7, label: "6.7″", desc: "Large" },
-      { value: 6.9, label: "6.9″", desc: "Max size" }
+      { value: 6.1, label: "6.1″" }, { value: 6.5, label: "6.5″" },
+      { value: 6.7, label: "6.7″" }, { value: 6.9, label: "6.9″" }
     ],
     refresh_rate: [
-      { value: 60, label: "60Hz", desc: "Standard" },
-      { value: 90, label: "90Hz", desc: "Smooth" },
-      { value: 120, label: "120Hz", desc: "Ultra smooth" },
-      { value: 144, label: "144Hz", desc: "Gaming" }
+      { value: 60, label: "60Hz" }, { value: 90, label: "90Hz" },
+      { value: 120, label: "120Hz" }, { value: 144, label: "144Hz" }
     ],
     processor_tier: [
-      { value: 1, label: "Budget", desc: "Essential performance" },
-      { value: 2, label: "Mid-Range", desc: "Great performance" },
-      { value: 3, label: "High-End", desc: "Premium performance" },
-      { value: 4, label: "Flagship", desc: "Best performance" }
+      { value: 1, label: "Budget" }, { value: 2, label: "Mid" },
+      { value: 3, label: "High" }, { value: 4, label: "Flagship" }
     ],
     brand_tier: [
-      { value: 1, label: "Budget Brands", desc: "Realme, Redmi, Poco" },
-      { value: 2, label: "Mid-Range", desc: "Samsung A, Vivo, Oppo" },
-      { value: 3, label: "Premium", desc: "Samsung S, OnePlus, Google" }
+      { value: 1, label: "Budget" }, { value: 2, label: "Mid" },
+      { value: 3, label: "Premium" }
     ]
   };
 
   return (
-    <div className="smart-analyzer">
-      <header className="analyzer-header">
+    <div className="app-wrapper" ref={containerRef}>
+      
+      {/* Scanning Overlay */}
+      <div className="scanning-overlay" ref={overlayRef} style={{ display: 'none', opacity: 0 }}>
+        <div className="scanner-line"></div>
+        <div className="loading-text">CALCULATING MARKET VALUE...</div>
+      </div>
+
+      <header className="main-header">
         <div className="header-content">
-          <h1>Smart Price Analyzer</h1>
-          <p>Get an AI-powered price estimate for your phone's specs.</p>
+          <div className="logo-badge">AI v2.0</div>
+          <h1>Device Valuation Engine</h1>
+          <p>Next-Gen Price Prediction Algorithm</p>
         </div>
       </header>
 
-      <div className="analyzer-container">
+      <div className="glass-container">
         <nav className="tab-nav">
           <button 
             className={activeTab === "specs" ? "active" : ""}
             onClick={() => setActiveTab("specs")}
           >
-            Specifications
+            SYSTEM CONFIG
           </button>
           <button 
             className={activeTab === "result" ? "active" : ""}
             onClick={() => setActiveTab("result")}
             disabled={!result}
           >
-            Analysis Result
+            ANALYSIS REPORT
           </button>
         </nav>
 
@@ -142,267 +215,167 @@ const SmartPhoneAnalyzer = () => {
             <div className="specs-panel">
               <div className="specs-grid">
                 
-                {/* ... Performance, Camera, Display, Battery Sections ... */}
-                {/* All these JSX sections remain exactly the same */}
-                <SpecificationSection title="📊 Performance">
-                  {/* RAM Group */}
-                  <div className="option-group">
-                    <label>RAM</label>
-                    <div className="button-grid">
+                {/* --- Performance --- */}
+                <div className="spec-section">
+                  <h3><Cpu className="icon-glow" size={24} /> Performance Core</h3>
+                  <div className="control-group">
+                    <label>RAM Memory</label>
+                    <div className="tech-selector">
                       {specOptions.ram.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.ram === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('ram', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
+                        <button key={opt.value} 
+                          className={specs.ram === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('ram', opt.value)}>{opt.label}</button>
                       ))}
                     </div>
                   </div>
-                  {/* Storage Group */}
-                  <div className="option-group">
-                    <label>Storage</label>
-                    <div className="button-grid">
-                      {specOptions.storage.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.storage === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('storage', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {/* Processor Group */}
-                  <div className="option-group">
+                  <div className="control-group">
                     <label>Processor Tier</label>
-                    <div className="button-grid">
+                    <div className="tech-selector">
                       {specOptions.processor_tier.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.processor_tier === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('processor_tier', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
+                        <button key={opt.value}
+                          className={specs.processor_tier === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('processor_tier', opt.value)}>{opt.label}</button>
                       ))}
                     </div>
                   </div>
-                </SpecificationSection>
+                </div>
 
-                <SpecificationSection title="📷 Camera System">
-                  {/* Main Camera Group */}
-                  <div className="option-group">
-                    <label>Main Camera</label>
-                    <div className="button-grid">
-                      {specOptions.main_camera.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.main_camera === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('main_camera', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
+                {/* --- Storage & Brand --- */}
+                <div className="spec-section">
+                  <h3><HardDrive className="icon-glow" size={24} /> Storage & Brand</h3>
+                  <div className="control-group">
+                    <label>Storage Capacity</label>
+                    <div className="tech-selector">
+                      {specOptions.storage.map(opt => (
+                        <button key={opt.value}
+                          className={specs.storage === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('storage', opt.value)}>{opt.label}</button>
                       ))}
                     </div>
                   </div>
-                  {/* Front Camera Group */}
-                  <div className="option-group">
-                    <label>Front Camera</label>
-                    <div className="button-grid">
-                      {specOptions.front_camera.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.front_camera === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('front_camera', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </SpecificationSection>
-
-                <SpecificationSection title="🖥️ Display">
-                  {/* Display Size Group */}
-                  <div className="option-group">
-                    <label>Display Size</label>
-                    <div className="button-grid">
-                      {specOptions.display_size.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.display_size === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('display_size', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {/* Refresh Rate Group */}
-                  <div className="option-group">
-                    <label>Refresh Rate</label>
-                    <div className="button-grid">
-                      {specOptions.refresh_rate.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.refresh_rate === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('refresh_rate', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </SpecificationSection>
-
-                <SpecificationSection title="🔋 Battery & Features">
-                  {/* Battery Group */}
-                  <div className="option-group">
-                    <label>Battery Capacity</label>
-                    <div className="button-grid">
-                      {specOptions.battery.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.battery === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('battery', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {/* Brand Group */}
-                  <div className="option-group">
-                    <label>Brand Tier</label>
-                    <div className="button-grid">
+                  <div className="control-group">
+                    <label>Brand Segment</label>
+                    <div className="tech-selector">
                       {specOptions.brand_tier.map(opt => (
-                        <button
-                          key={opt.value}
-                          className={specs.brand_tier === opt.value ? 'active' : ''}
-                          onClick={() => updateSpec('brand_tier', opt.value)}
-                        >
-                          <strong>{opt.label}</strong>
-                          <span>{opt.desc}</span>
-                        </button>
+                        <button key={opt.value}
+                          className={specs.brand_tier === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('brand_tier', opt.value)}>{opt.label}</button>
                       ))}
                     </div>
                   </div>
-                </SpecificationSection>
+                </div>
 
-                <SpecificationSection title="🚀 Advanced Features">
-                  <div className="toggle-group">
-                    <label className="toggle-item">
-                      <input
-                        type="checkbox"
-                        checked={specs.has_5g === 1}
-                        onChange={(e) => updateSpec('has_5g', e.target.checked ? 1 : 0)}
-                      />
-                      <span>5G Connectivity</span>
-                    </label>
-                    <label className="toggle-item">
-                      <input
-                        type="checkbox"
-                        checked={specs.has_amoled === 1}
-                        onChange={(e) => updateSpec('has_amoled', e.target.checked ? 1 : 0)}
-                      />
-                      <span>AMOLED Display</span>
-                    </label>
-                    {/* CHECKBOX FOR HIGH REFRESH RATE REMOVED */}
+                {/* --- Display --- */}
+                <div className="spec-section">
+                  <h3><Smartphone className="icon-glow" size={24} /> Visual Interface</h3>
+                  <div className="control-group">
+                    <label>Screen Size</label>
+                    <div className="tech-selector">
+                      {specOptions.display_size.map(opt => (
+                        <button key={opt.value}
+                          className={specs.display_size === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('display_size', opt.value)}>{opt.label}</button>
+                      ))}
+                    </div>
                   </div>
-                </SpecificationSection>
+                  <div className="control-group">
+                    <label>Refresh Rate</label>
+                    <div className="tech-selector">
+                      {specOptions.refresh_rate.map(opt => (
+                        <button key={opt.value}
+                          className={specs.refresh_rate === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('refresh_rate', opt.value)}>{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="toggle-row">
+                    <label className={`tech-toggle ${specs.has_amoled ? 'active' : ''}`}>
+                      <input type="checkbox" checked={specs.has_amoled === 1}
+                        onChange={(e) => updateSpec('has_amoled', e.target.checked ? 1 : 0)}/>
+                      <span className="toggle-indicator"></span>
+                      AMOLED Panel
+                    </label>
+                    <label className={`tech-toggle ${specs.has_5g ? 'active' : ''}`}>
+                      <input type="checkbox" checked={specs.has_5g === 1}
+                        onChange={(e) => updateSpec('has_5g', e.target.checked ? 1 : 0)}/>
+                      <span className="toggle-indicator"></span>
+                      5G Connectivity
+                    </label>
+                  </div>
+                </div>
+
+                 {/* --- Camera & Battery --- */}
+                 <div className="spec-section">
+                  <h3><Camera className="icon-glow" size={24} /> Optics & Power</h3>
+                  <div className="control-group">
+                    <label>Main Sensor</label>
+                    <div className="tech-selector">
+                      {specOptions.main_camera.map(opt => (
+                        <button key={opt.value}
+                          className={specs.main_camera === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('main_camera', opt.value)}>{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="control-group">
+                    <label>Battery Capacity</label>
+                    <div className="tech-selector">
+                      {specOptions.battery.map(opt => (
+                        <button key={opt.value}
+                          className={specs.battery === opt.value ? 'selected' : ''}
+                          onClick={() => updateSpec('battery', opt.value)}>{opt.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
               </div>
 
-              <button 
-                className="analyze-btn"
-                onClick={analyzePhone}
-                disabled={loading}
-              >
-                {loading ? "🔄 Analyzing..." : " Analyze Price"}
+              <button className="cyber-button analyze" onClick={analyzePhone}>
+                <div className="btn-content-wrapper">
+                    <ScanLine className="btn-icon" /> 
+                    <span>INITIATE ANALYSIS</span>
+                </div>
+                <div className="glitch-effect"></div>
               </button>
             </div>
           )}
 
-          {/* ... (Results Panel JSX remains exactly the same) ... */}
           {activeTab === "result" && result && (
-            <div className="results-panel">
-              <div className="result-header">
-                <PriceCard
-                  price={result.estimated_price}
-                  range={result.price_range}
-                  category={result.price_category}
-                  confidence={result.confidence}
-                />
+            <div className="results-panel" ref={resultRef}>
+              <div className="price-dashboard">
+                <div className={`price-circle ${result.price_category.toLowerCase()}`}>
+                  <span className="currency-label">ESTIMATED VALUE</span>
+                  <div className="price-value" ref={priceTextRef}>₹0</div>
+                  <div className="price-tag">{result.price_range}</div>
+                  <div className="category-badge">{result.price_category}</div>
+                </div>
               </div>
 
               <div className="result-details">
-                <div className="detail-card">
-                  <h3>📋 Specifications Summary</h3>
-                  <div className="specs-list">
-                    {Object.entries(result.specs_summary || {}).map(([key, value]) => (
-                      <div key={key} className="spec-item">
-                        <span className="spec-label">{key.replace('_', ' ')}:</span>
-                        <span className="spec-value">{value}</span>
-                      </div>
-                    ))}
-                  </div>
+                <div className="info-card">
+                  <h4><Activity size={20} style={{display:'inline', marginRight:'8px'}}/> MARKET INTELLIGENCE</h4>
+                  <p>{result.reasoning}</p>
                 </div>
-
-                <div className="detail-card">
-                  <h3>💡 Market Analysis</h3>
-                  <p className="reasoning">{result.reasoning}</p>
-                  
-                  <div className="market-tips">
-                    <h4>💎 What you're getting:</h4>
-                    <ul>
-                      {result.price_category === "Budget" && (
-                        <>
-                          <li>Reliable daily performance</li>
-                          <li>Good battery life</li>
-                          <li>Essential features</li>
-                        </>
-                      )}
-                      {result.price_category === "Mid-Range" && (
-                        <>
-                          <li>Excellent performance</li>
-                          <li>Great camera quality</li>
-                          <li>Premium features</li>
-                        </>
-                      )}
-                      {result.price_category === "Premium" && (
-                        <>
-                          <li>Top-tier performance</li>
-                          <li>Professional camera</li>
-                          <li>Premium build quality</li>
-                        </>
-                      )}
-                      {result.price_category === "Flagship" && (
-                        <>
-                          <li>Best-in-class performance</li>
-                          <li>Cutting-edge features</li>
-                          <li>Premium materials</li>
-                        </>
-                      )}
-                    </ul>
-                  </div>
+                
+                <div className="info-card specs-summary">
+                  <h4><Zap size={20} style={{display:'inline', marginRight:'8px'}}/> SYSTEM SPECS</h4>
+                  <ul>
+                    {Object.entries(result.specs_summary || {}).map(([key, value]) => (
+                       <li key={key}>
+                         <span>{key.replace(/_/g, ' ')}</span>
+                         <strong>{value}</strong>
+                       </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
 
-              <button 
-                className="back-btn"
-                onClick={() => setActiveTab("specs")}
-              >
-                ← Modify Specifications
+              <button className="cyber-button back" onClick={() => setActiveTab("specs")}>
+                <div className="btn-content-wrapper">
+                    <ChevronLeft className="btn-icon" />
+                    MODIFY CONFIGURATION
+                </div>
               </button>
             </div>
           )}
@@ -413,4 +386,3 @@ const SmartPhoneAnalyzer = () => {
 };
 
 export default SmartPhoneAnalyzer;
-//uvicorn app:app --reload --port 8000
